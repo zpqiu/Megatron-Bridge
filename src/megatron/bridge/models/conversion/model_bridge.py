@@ -172,6 +172,36 @@ class _HFNameSuffixMapping:
         # Append suffix to every exported HF parameter name.
         return {f"{k}{self._suffix}": v for k, v in out.items()}
 
+
+@dataclass(frozen=True)
+class AdapterWeightConversionTask:
+    """Task describing an adapter's LoRA weights for conversion or merging.
+
+    The task reuses :class:`WeightConversionTask` to gather the adapter's
+    linear_in/linear_out weights (if they are tensor-parallel) and carries the
+    adapter metadata required by the merge step.
+    """
+
+    global_base_prefix: str
+    adapter_key: Optional[str]  # For canonical LoRA only
+    alpha: int
+    dim: int
+    linear_in_task: WeightConversionTask
+    linear_out_task: WeightConversionTask
+
+
+@dataclass(frozen=True)
+class AdapterWeight:
+    """Materialized adapter weights ready for merge."""
+
+    global_base_prefix: str
+    adapter_key: Optional[str]  # For canonical LoRA only
+    alpha: int
+    dim: int
+    linear_in_weight: MegatronWeightTuple
+    linear_out_weight: MegatronWeightTuple
+
+
 def _megatron_local_name_to_global(
     models: MegatronModule | List[MegatronModule],
     config: TransformerConfig,
@@ -841,7 +871,8 @@ class MegatronModelBridge(Generic[HFPreTrained, ModelProviderTarget, MegatronMod
         self._broadcast_shared_embeddings(megatron_model)
         if capture_unquantized_state_dict:
             self.unquantized_state_dict = captured_state_dicts
-        return megatron_model, self.unquantized_state_dict
+        # NOTE: unquantized_state_dict is accessible via self.unquantized_state_dict
+        return megatron_model
 
     def stream_weights_hf_to_megatron(
         self,
