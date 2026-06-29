@@ -358,6 +358,13 @@ class DeepSeekV4Bridge(MegatronModelBridge):
         # Megatron keeps the regular and compressed CSA RoPE bases separately.
         provider.apply_rope_fusion = True
         provider.rope_type = "yarn"
+        # Rotate the FULL positional sub-dimension. DSv4 attention builds its RotaryEmbedding with
+        # dim=qk_pos_emb_head_dim (already the rope-sized head), so rotary_percent must be 1.0.
+        # The generic model_bridge mapping ("partial_rotary_factor" -> "rotary_percent") otherwise
+        # sets rotary_percent = qk_rope_head_dim/head_dim = 64/512 = 0.125, which applies the partial
+        # factor a second time (RotaryEmbedding does dim=int(dim*rotary_percent)=8) and rotates only
+        # 8 of 64 rope dims -> scrambled positional Q.K scores -> large train/inference logprob KL.
+        provider.rotary_percent = 1.0
         rope_params = getattr(hf_config, "rope_scaling", None) or getattr(hf_config, "rope_parameters", None) or {}
         if "compress" in rope_params:
             main_rope_params = rope_params.get("main", {})
